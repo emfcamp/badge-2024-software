@@ -139,16 +139,7 @@ static void bmi270_update_step_count( uint32_t new_count )
     {
         return;
     }
-
-    if ( new_count >= imu_state->last_step_count )
-    {
-        imu_state->steps += (new_count - imu_state->last_step_count);
-    }
-    else
-    {
-        imu_state->steps += new_count;
-    }
-    imu_state->last_step_count = new_count;
+    imu_state->steps = new_count;
 }
 
 static int bmi270_write_config_file_chunk( uint16_t index, const uint8_t *config_data, uint16_t write_len )
@@ -517,7 +508,6 @@ void bmi270_reset_steps( void )
 
     LOCK;
     imu_state->steps = 0U;
-    imu_state->last_step_count = 0U;
     UNLOCK;
 }
 
