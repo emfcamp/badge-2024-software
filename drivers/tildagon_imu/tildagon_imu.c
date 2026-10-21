@@ -128,17 +128,6 @@ void tildagon_imu_init( void )
     _Static_assert( IMU_NUM_GROUPS <= TILDAGON_I2C_MGR_MAX_CALLBACK_JOBS,
                     "not enough i2c manager callback-job slots for all callback-based IMU groups" );
 
-    imu_state.acc_x = 0.0F;
-    imu_state.acc_y = 0.0F;
-    imu_state.acc_z = 0.0F;
-    imu_state.gyro_x = 0.0F;
-    imu_state.gyro_y = 0.0F;
-    imu_state.gyro_z = 0.0F;
-    imu_state.temperature = 0.0F;
-    imu_state.steps = 0U;
-    imu_state.last_step_count = 0U;
-    imu_state.flags = 0U;
-
     if ( bmi270_init(&imu_state) == ESP_OK )
     {
         imu = BMI270;
