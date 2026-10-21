@@ -163,10 +163,6 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                         &local_cache[offset], step->b );
                 if ( err != ESP_OK )
                 {
-                    /*
-                    ESP_LOGI( TAG, "job %d step %d READ reg 0x%02X len %d failed: 0x%x",
-                              handle, s, step->a, step->b, err );
-                    */
                     i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
@@ -191,10 +187,6 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                          step->data, step->b );
                 if ( err != ESP_OK )
                 {
-                    /*
-                    ESP_LOGI( TAG, "job %d step %d WRITE reg 0x%02X len %d failed: 0x%x",
-                              handle, s, step->a, step->b, err );
-                    */
                     i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
@@ -216,10 +208,6 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                 uint8_t val = local_cache[step->a];
                 if ( (val & step->b) == step->data[0] )
                 {
-                    /*
-                    ESP_LOGI( TAG, "job %d step %d CHECK not ready (byte=0x%02X mask=0x%02X val=0x%02X) - skipping poll",
-                              handle, s, val, step->b, step->data[0] );
-                    */
                     i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_CHECK_ABORTED );
                     return;
                 }
@@ -242,11 +230,6 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
     {
         fn( handle );
     }
-
-    /*
-    ESP_LOGI( TAG, "job %d poll ok, seq=%u, %d bytes", handle,
-              (unsigned)step_job->sequence, offset );
-    */
 }
 
 static inline void i2c_mgr_run_job( int handle )
@@ -390,11 +373,6 @@ static void i2c_mgr_task( void* arg )
 
 void tildagon_i2c_mgr_init( void )
 {
-    /*
-    ESP_LOGI( TAG, "init: callback jobs %u bytes x %u slots, step jobs %u bytes x %u slots",
-              (unsigned)sizeof(i2c_mgr_callback_job_t), (unsigned)TILDAGON_I2C_MGR_MAX_CALLBACK_JOBS,
-              (unsigned)sizeof(i2c_mgr_step_slot_t), (unsigned)TILDAGON_I2C_MGR_MAX_STEP_JOBS );
-    */
     job_mu = xSemaphoreCreateMutex();
     xTaskCreate( i2c_mgr_task, "i2c_mgr", 2048, NULL, tskIDLE_PRIORITY + 4,
                  &manager_task );
@@ -437,10 +415,6 @@ static int i2c_mgr_register_callback( i2c_mgr_callback_fn_t callback, uint16_t p
     JOB_UNLOCK;
     if ( handle >= 0 )
     {
-        /*
-        ESP_LOGI( TAG, "job %d reg: cb, period=%ums pri=%s", handle,
-                  (unsigned)period_ms, high_priority ? "high" : "low" );
-        */
         i2c_mgr_wake_task();
         return handle;
     }
@@ -545,10 +519,6 @@ int tildagon_i2c_mgr_register_steps( uint8_t port, uint8_t i2c_addr,
     JOB_UNLOCK;
     if ( handle >= 0 )
     {
-        /*
-        ESP_LOGI( TAG, "job %d reg: port=%d addr=0x%02X steps=%d cache=%d period=%ums",
-                  handle, port, i2c_addr, num_steps, cache_len, (unsigned)period_ms );
-        */
         i2c_mgr_wake_task();
         return handle;
     }
@@ -560,9 +530,6 @@ void tildagon_i2c_mgr_unregister( int handle )
 {
     if ( handle >= 0 && handle < TILDAGON_I2C_MGR_MAX_JOBS )
     {
-        /*
-        ESP_LOGI( TAG, "job %d unregistered", handle );
-        */
         JOB_LOCK;
         i2c_mgr_hdr( handle )->flags = 0;
         if ( i2c_mgr_is_step_handle( handle ) )
@@ -593,9 +560,6 @@ bool tildagon_i2c_mgr_set_period( int handle, uint16_t period_ms, bool force )
         if ( (force || period_ms < hdr->period_ms) &&
              period_ms != hdr->period_ms )
         {
-            /*
-            ESP_LOGI( TAG, "job %d period %ums -> %ums", handle, (unsigned)hdr->period_ms, (unsigned)period_ms );
-            */
             hdr->period_ms = period_ms;
             hdr->next_due_us = (uint32_t)esp_timer_get_time();
             changed = true;
@@ -651,9 +615,6 @@ bool tildagon_i2c_mgr_run_once( int handle )
 
     if ( armed )
     {
-        /*
-        ESP_LOGI( TAG, "job %d one-shot armed", handle );
-        */
         i2c_mgr_wake_task();
     }
     else

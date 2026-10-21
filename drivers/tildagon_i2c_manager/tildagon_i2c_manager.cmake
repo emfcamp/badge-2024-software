@@ -14,3 +14,4 @@ target_include_directories(usermod_tildagon_i2c_manager INTERFACE
 
 # Link our INTERFACE library to the usermod target.
 target_link_libraries(usermod INTERFACE usermod_tildagon_i2c_manager)
+target_link_libraries(usermod_tildagon_i2c_manager INTERFACE usermod_tildagon_i2c)

@@ -5,6 +5,7 @@
 #include "py/obj.h"
 #include "py/smallint.h"
 #include <string.h>
+#include "tildagon_i2c.h"
 
 typedef struct _i2c_mgr_job_obj_t {
     mp_obj_base_t base;
@@ -238,7 +239,7 @@ static mp_obj_t i2c_mgr_add_job( size_t n_args, const mp_obj_t *pos_args, mp_map
     mp_arg_val_t args[MP_ARRAY_SIZE(allowed_args)];
     mp_arg_parse_all( n_args, pos_args, kw_args, MP_ARRAY_SIZE(allowed_args), allowed_args, args );
 
-    if ( args[ARG_port].u_int < 0 || args[ARG_port].u_int > 7 )
+    if ( args[ARG_port].u_int < TILDAGON_TOP_I2C_PORT || args[ARG_port].u_int > TILDAGON_MAX_I2C_PORT )
     {
         mp_raise_ValueError( MP_ERROR_TEXT("port must be 0..7") );
     }
@@ -253,7 +254,7 @@ static mp_obj_t i2c_mgr_add_job( size_t n_args, const mp_obj_t *pos_args, mp_map
 
     if ( num_steps == 0 || num_steps > TILDAGON_I2C_MGR_MAX_STEPS )
     {
-        mp_raise_ValueError( MP_ERROR_TEXT("bad step count") );
+        mp_raise_ValueError( MP_ERROR_TEXT("1..5 steps required") );
     }
 
     tildagon_i2c_mgr_step_t steps[TILDAGON_I2C_MGR_MAX_STEPS];
@@ -266,36 +267,39 @@ static mp_obj_t i2c_mgr_add_job( size_t n_args, const mp_obj_t *pos_args, mp_map
         mp_obj_get_array( step_items[i], &item_len, &item );
         if ( item_len < 3 )
         {
-            mp_raise_ValueError( MP_ERROR_TEXT("bad step tuple") );
+            mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: bad step tuple"), (int)i + 1);
         }
 
         mp_int_t type = mp_obj_get_int( item[0] );
         mp_int_t a = mp_obj_get_int( item[1] );
         mp_int_t b = mp_obj_get_int( item[2] );
-        if ( type < TILDAGON_I2C_MGR_STEP_READ || type > TILDAGON_I2C_MGR_STEP_WRITE16 ||
-             b < 0 || b > UINT8_MAX )
+        if ( type < TILDAGON_I2C_MGR_STEP_READ || type > TILDAGON_I2C_MGR_STEP_WRITE16 )
         {
-            mp_raise_ValueError( MP_ERROR_TEXT("invalid step field") );
+            mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: step type must be READ, WRITE, CHECK, READ16, or WRITE16"), (int)i + 1);
+        }
+        if ( b < 0 || b > UINT8_MAX )
+        {
+            mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: step length or mask must be 0..255"), (int)i + 1);
         }
         if ( type == TILDAGON_I2C_MGR_STEP_READ || type == TILDAGON_I2C_MGR_STEP_WRITE )
         {
             if ( a < 0 || a > UINT8_MAX )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("invalid step field") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: 8-bit register must be 0..255"), (int)i + 1);
             }
         }
         else if ( type == TILDAGON_I2C_MGR_STEP_READ16 || type == TILDAGON_I2C_MGR_STEP_WRITE16 )
         {
             if ( a < 0 || a > UINT16_MAX )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("invalid step field") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: 16-bit register must be 0..65535"), (int)i + 1);
             }
         }
         else if ( type == TILDAGON_I2C_MGR_STEP_CHECK )
         {
             if ( a < 0 || a > UINT8_MAX )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("invalid step field") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: CHECK offset must be 0..255"), (int)i + 1);
             }
         }
         steps[i].type = (uint8_t)type;
@@ -306,13 +310,13 @@ static mp_obj_t i2c_mgr_add_job( size_t n_args, const mp_obj_t *pos_args, mp_map
         {
             if ( item_len < 4 )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("write step needs data") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: WRITE step needs data"), (int)i + 1);
             }
             mp_buffer_info_t bufinfo;
             mp_get_buffer_raise( item[3], &bufinfo, MP_BUFFER_READ );
             if ( bufinfo.len > TILDAGON_I2C_MGR_MAX_STEP_BYTES || bufinfo.len != steps[i].b )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("write step data length mismatch") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: WRITE step data length mismatch"), (int)i + 1);
             }
             memcpy( steps[i].data, bufinfo.buf, bufinfo.len );
         }
@@ -320,12 +324,12 @@ static mp_obj_t i2c_mgr_add_job( size_t n_args, const mp_obj_t *pos_args, mp_map
         {
             if ( item_len < 4 )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("check step needs a value") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: CHECK step needs a value"), (int)i + 1);
             }
             mp_int_t value = mp_obj_get_int( item[3] );
             if ( value < 0 || value > UINT8_MAX )
             {
-                mp_raise_ValueError( MP_ERROR_TEXT("check value must be 0..255") );
+                mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("step %d: CHECK value must be 0..255"), (int)i + 1);
             }
             steps[i].data[0] = (uint8_t)value;
         }

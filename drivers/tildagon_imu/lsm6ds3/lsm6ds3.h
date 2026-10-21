@@ -1,5 +1,5 @@
-#ifndef TILDAGON_LSM6DS3_H
-#define TILDAGON_LSM6DS3_H
+#ifndef LSM6DS3_H
+#define LSM6DS3_H
 
 #include <stdint.h>
 #include "tildagon_imu.h"
@@ -16,4 +16,4 @@ extern int  lsm6ds3_write(uint8_t reg_addr, uint8_t *reg_data, uint8_t len );
 extern int  lsm6ds3_read(uint8_t reg_addr, uint8_t *reg_data, uint8_t len );
 extern int  lsm6ds3_set_period(uint16_t period_ms);
 
-#endif /* TILDAGON_LSM6DS3_H */
+#endif /* LSM6DS3_H */

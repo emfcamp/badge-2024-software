@@ -24,11 +24,8 @@
 static esp_err_t reset( void );
 
 #define ADDRESS 0x6B
-#define READ ( MP_MACHINE_I2C_FLAG_WRITE1 | MP_MACHINE_I2C_FLAG_READ | MP_MACHINE_I2C_FLAG_STOP )
-#define WRITE MP_MACHINE_I2C_FLAG_STOP
 
 static tildagon_imu_state_t *imu_state = NULL;
-tildagon_mux_i2c_obj_t* mux_port;
 
 static SemaphoreHandle_t _mu;
 
@@ -52,18 +49,15 @@ esp_err_t lsm6ds3_init( tildagon_imu_state_t *state )
     assert(_mu != NULL);
 
     esp_err_t err = ESP_FAIL;
-    mux_port = tildagon_get_mux_obj( TILDAGON_SYS_I2C_PORT );
     if (reset() >= 0)
     {
         /* 2 g accel and 2000 dps gyro at 26Hz */
-        uint8_t write_buffer[3] = { CTRL1_XL, 0x21, 0x2C };
-        mp_machine_i2c_buf_t buffer = { .len = 3, .buf = write_buffer };
-        tildagon_mux_i2c_transaction( mux_port, ADDRESS, 1, &buffer, WRITE );
+        uint8_t write_buffer[2] = { 0x21, 0x2C };
+        lsm6ds3_write( CTRL1_XL, write_buffer, sizeof(write_buffer) );
         /* enable step count */
-        write_buffer[0] = CTRL10_C;
         /* PEDO_EN and FUNC_EN */
-        write_buffer[1] = 0x14;
-        tildagon_mux_i2c_transaction( mux_port, ADDRESS, 1, &buffer, WRITE );
+        write_buffer[0] = 0x14;
+        lsm6ds3_write( CTRL10_C, write_buffer, 1 );
         err = ESP_OK;
     }
     return err;
@@ -158,11 +152,6 @@ void lsm6ds3_read_temperature(float *temperature)
  */
 int lsm6ds3_write(uint8_t reg_addr, uint8_t *reg_data, uint8_t len )
 {
-    if ( len == 0U )
-    {
-        return 0;
-    }
-
     return tildagon_i2c_reg_write( TILDAGON_SYS_I2C_PORT, ADDRESS,
                                    reg_addr, reg_data, len );
 }
@@ -211,11 +200,8 @@ void lsm6ds3_task_acc_gyro( void )
     /* Read the gyro and accelerometer registers as a contiguous 12-byte block.
      * The first byte is the low byte of OUT_GYRO_X_L; the 12 bytes cover
      * OUT_GYRO_X_L..OUT_ACC_Z_H and nothing else. */
-    uint8_t reg = OUT_GYRO_X_L;
     uint8_t read_buffer[12] = { 0U };
-    mp_machine_i2c_buf_t buffer[2] = { { .len = 1, .buf = &reg },
-                                       { .len = 12, .buf = read_buffer } };
-    esp_err_t ret = tildagon_mux_i2c_transaction( mux_port, ADDRESS, 2, buffer, READ );
+    int ret = lsm6ds3_read( OUT_GYRO_X_L, read_buffer, sizeof(read_buffer) );
     if (ret >= 0)
     {
         if ( imu_state == NULL )
@@ -242,11 +228,8 @@ void lsm6ds3_task_acc_gyro( void )
  */
 void lsm6ds3_task_temperature( void )
 {
-    uint8_t reg = OUT_TEMP_L;
     uint8_t read_buffer[2] = { 0U };
-    mp_machine_i2c_buf_t buffer[2] = { { .len = 1, .buf = &reg },
-                                       { .len = 2, .buf = read_buffer } };
-    esp_err_t ret = tildagon_mux_i2c_transaction( mux_port, ADDRESS, 2, buffer, READ );
+    int ret = lsm6ds3_read( OUT_TEMP_L, read_buffer, sizeof(read_buffer) );
     if (ret >= 0)
     {
         if ( imu_state == NULL )
@@ -265,11 +248,8 @@ void lsm6ds3_task_temperature( void )
  */
 void lsm6ds3_task_steps( void )
 {
-    uint8_t reg = STEP_COUNTER_L;
     uint8_t read_buffer[2] = { 0U };
-    mp_machine_i2c_buf_t buffer[2] = { { .len = 1, .buf = &reg },
-                                       { .len = sizeof(read_buffer), .buf = read_buffer } };
-    esp_err_t ret = tildagon_mux_i2c_transaction( mux_port, ADDRESS, 2, buffer, READ );
+    int ret = lsm6ds3_read( STEP_COUNTER_L, read_buffer, sizeof(read_buffer) );
     if (ret >= 0)
     {
         if ( imu_state == NULL )
@@ -280,9 +260,8 @@ void lsm6ds3_task_steps( void )
         LOCK;
         imu_state->steps += (uint16_t)read_buffer[0] | ((uint16_t)read_buffer[1] << 8);
         /* Reset the step count by reasserting the pedometer enable value. */
-        uint8_t write_buffer[2] = { CTRL10_C, 0x14 };
-        mp_machine_i2c_buf_t reset_buffer = { .len = 2, .buf = write_buffer };
-        tildagon_mux_i2c_transaction( mux_port, ADDRESS, 1, &reset_buffer, WRITE );
+        uint8_t write_buffer = 0x14;
+        lsm6ds3_write( CTRL10_C, &write_buffer, 1 );
         UNLOCK;
     }
 }
@@ -294,7 +273,6 @@ void lsm6ds3_task_steps( void )
  */
 esp_err_t reset()
 {
-    uint8_t write_buffer[2] = { CTRL3_C, 0x01 };
-    mp_machine_i2c_buf_t buffer = { .len = 2, .buf = write_buffer };
-    return tildagon_mux_i2c_transaction( mux_port, ADDRESS, 1, &buffer, WRITE );
+    uint8_t write_buffer = 0x01;
+    return lsm6ds3_write( CTRL3_C, &write_buffer, 1 );
 }

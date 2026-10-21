@@ -4,6 +4,10 @@
 #include "tildagon_bmi270.h"
 #include "lsm6ds3.h"
 #include "tildagon_imu.h"
+#include "tildagon_i2c_manager.h"
+
+_Static_assert( TILDAGON_IMU_PERIOD_OFF == TILDAGON_I2C_MGR_PERIOD_OFF,
+                "IMU and I2C manager off-period definitions must match" );
 
 typedef enum
 {
@@ -235,6 +239,10 @@ const char* tildagon_imu_get_id( void )
 
 int tildagon_imu_write( uint8_t address, uint8_t length, uint8_t* buffer )
 {
+    if ( length == 0U )
+    {
+        return 0;
+    }
     if ( imu < MAX_DEVICES )
     {
         return ( *i2c_write[imu] )(address, buffer, length );
@@ -257,7 +265,7 @@ int tildagon_imu_read( uint8_t address, uint8_t length, uint8_t* buffer )
     }
 }
 
-bool tildagon_imu_compass_available( void )
+static inline bool tildagon_imu_compass_available( void )
 {
     return ( compass_readptr != NULL && job_handle[IMU_GROUP_COMPASS] >= 0 );
 }
@@ -309,7 +317,7 @@ uint16_t tildagon_imu_get_period( imu_group_t group )
 {
     if ( group >= IMU_NUM_GROUPS || job_handle[group] < 0 )
     {
-        return TILDAGON_I2C_MGR_PERIOD_OFF;
+        return TILDAGON_IMU_PERIOD_OFF;
     }
     return tildagon_i2c_mgr_get_period( job_handle[group] );
 }

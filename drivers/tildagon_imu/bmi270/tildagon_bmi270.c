@@ -296,11 +296,6 @@ static int bmi270_step_read_raw( uint32_t *count )
 
 int bmi270_write(uint8_t reg_addr, uint8_t *reg_data, uint8_t len )
 {
-    if ( len == 0U )
-    {
-        return 0;
-    }
-
     return tildagon_i2c_reg_write( TILDAGON_SYS_I2C_PORT, ADDRESS,
                                    reg_addr, reg_data, len );
 }
