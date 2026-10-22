@@ -1,7 +1,7 @@
 
 #include "esp_err.h"
 #include "py/mperrno.h"
-#include "tildagon_bmi270.h"
+#include "bmi270.h"
 #include "lsm6ds3.h"
 #include "tildagon_imu.h"
 #include "tildagon_i2c_manager.h"

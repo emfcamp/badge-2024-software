@@ -31,8 +31,8 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef TILDAGON_BMI270_H
-#define TILDAGON_BMI270_H
+#ifndef BMI270_H
+#define BMI270_H
 
 #include <stdint.h>
 #include "tildagon_imu.h"
@@ -50,4 +50,4 @@ extern int  bmi270_write(uint8_t reg_addr, uint8_t *reg_data, uint8_t len );
 extern int  bmi270_read(uint8_t reg_addr, uint8_t *reg_data, uint8_t len );
 extern int  bmi270_set_period(uint16_t period_ms);
 
-#endif /* TILDAGON_BMI270_H */
+#endif /* BMI270_H */

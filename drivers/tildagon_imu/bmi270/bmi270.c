@@ -32,7 +32,7 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "tildagon_bmi270.h"
+#include "bmi270.h"
 
 #include "tildagon_i2c.h"
 #include "freertos/FreeRTOS.h"
