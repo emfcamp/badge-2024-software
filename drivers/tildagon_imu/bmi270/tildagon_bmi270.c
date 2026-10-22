@@ -524,23 +524,23 @@ void bmi270_read_temperature(float *temperature)
     UNLOCK;
 }
 
-void bmi270_task_acc_gyro( void )
+bool bmi270_task_acc_gyro( void )
 {
     if ( !bmi270_status_ready( BMI2_DRDY_ACC_MASK | BMI2_DRDY_GYR_MASK ) )
     {
-        return;
+        return false;
     }
 
     uint8_t read_buffer[12] = { 0U };
     int ret = bmi270_read( BMI2_ACC_DATA_ADDR, read_buffer, sizeof(read_buffer) );
     if ( ret < 0 )
     {
-        return;
+        return false;
     }
 
     if ( imu_state == NULL )
     {
-        return;
+        return false;
     }
 
     LOCK;
@@ -561,9 +561,10 @@ void bmi270_task_acc_gyro( void )
     imu_state->gyro_y = (float)gy * gyro_scale;
     imu_state->gyro_z = (float)gz * gyro_scale;
     UNLOCK;
+    return true;
 }
 
-void bmi270_task_temperature( void )
+bool bmi270_task_temperature( void )
 {
     uint8_t write_buffer[1] = { BMI2_TEMP_DATA_ADDR };
     uint8_t read_buffer[2] = { 0U };
@@ -572,30 +573,32 @@ void bmi270_task_temperature( void )
     int ret = tildagon_mux_i2c_transaction( mux_port, ADDRESS, 2, buffer, READ );
     if ( ret < 0 )
     {
-        return;
+        return false;
     }
 
     if ( imu_state == NULL )
     {
-        return;
+        return false;
     }
 
     LOCK;
     imu_state->temperature = (((float)((int16_t)( read_buffer[0] | ((uint16_t)read_buffer[1] << 8) ))) * 0.001953125F) + 23.0F;
     UNLOCK;
+    return true;
 }
 
-void bmi270_task_steps( void )
+bool bmi270_task_steps( void )
 {
     uint32_t count = 0U;
-    if ( bmi270_step_read_raw( &count ) < 0 )
+    if ( bmi270_step_read_raw( &count ) < 0 || imu_state == NULL )
     {
-        return;
+        return false;
     }
 
     LOCK;
     bmi270_update_step_count( count );
     UNLOCK;
+    return true;
 }
 
 /*! @name  Global array that stores the configuration file of BMI270 */

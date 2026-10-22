@@ -38,9 +38,9 @@
 #include "tildagon_imu.h"
 
 extern int  bmi270_init( tildagon_imu_state_t *state );
-extern void bmi270_task_acc_gyro( void );
-extern void bmi270_task_temperature( void );
-extern void bmi270_task_steps( void );
+extern bool bmi270_task_acc_gyro( void );
+extern bool bmi270_task_temperature( void );
+extern bool bmi270_task_steps( void );
 extern void bmi270_read_acc_mps(float *x, float *y, float *z);
 extern void bmi270_read_gyro_dps(float *x, float *y, float *z);
 extern void bmi270_read_steps(uint32_t *steps);

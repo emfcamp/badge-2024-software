@@ -40,6 +40,8 @@ typedef enum
 } imu_group_t;
 
 extern void tildagon_imu_init( void );
+/* Reads wait briefly for the first successful sample after polling is enabled.
+ * If no sample arrives in time, default sensor values are returned instead of an exception for backwards compatibility. */
 extern void tildagon_imu_acc_read( float* x, float*y, float*z );
 extern void tildagon_imu_gyro_read( float* x, float*y, float*z );
 extern void tildagon_imu_step_counter_read( uint32_t* steps );

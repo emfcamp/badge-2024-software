@@ -195,75 +195,69 @@ int lsm6ds3_set_period(uint16_t period_ms)
 /**
  * @brief update task acc/gyro
  */
-void lsm6ds3_task_acc_gyro( void )
+bool lsm6ds3_task_acc_gyro( void )
 {
     /* Read the gyro and accelerometer registers as a contiguous 12-byte block.
      * The first byte is the low byte of OUT_GYRO_X_L; the 12 bytes cover
      * OUT_GYRO_X_L..OUT_ACC_Z_H and nothing else. */
     uint8_t read_buffer[12] = { 0U };
     int ret = lsm6ds3_read( OUT_GYRO_X_L, read_buffer, sizeof(read_buffer) );
-    if (ret >= 0)
+    if ( ret < 0 || imu_state == NULL )
     {
-        if ( imu_state == NULL )
-        {
-            return;
-        }
-
-        LOCK;
-        const float gyroscaling = (2000.0F / 32768.0F);
-        imu_state->gyro_x = ((float)((int16_t)( read_buffer[0] | ((uint16_t)read_buffer[1] << 8) ))) * gyroscaling;
-        imu_state->gyro_y = ((float)((int16_t)( read_buffer[2] | ((uint16_t)read_buffer[3] << 8) ))) * gyroscaling;
-        imu_state->gyro_z = ((float)((int16_t)( read_buffer[4] | ((uint16_t)read_buffer[5] << 8) ))) * gyroscaling;
-        /* 2g fsd, 1g = 9.80665m/s */
-        const float accelscaling = (2.0F * 9.80665F) / 32768.0F;
-        imu_state->acc_x = ((float)((int16_t)( read_buffer[6] | ((uint16_t)read_buffer[7] << 8) ))) * accelscaling;
-        imu_state->acc_y = ((float)((int16_t)( read_buffer[8] | ((uint16_t)read_buffer[9] << 8) ))) * accelscaling;
-        imu_state->acc_z = ((float)((int16_t)( read_buffer[10] | ((uint16_t)read_buffer[11] << 8) ))) * accelscaling;
-        UNLOCK;
+        return false;
     }
+
+    LOCK;
+    const float gyroscaling = (2000.0F / 32768.0F);
+    imu_state->gyro_x = ((float)((int16_t)( read_buffer[0] | ((uint16_t)read_buffer[1] << 8) ))) * gyroscaling;
+    imu_state->gyro_y = ((float)((int16_t)( read_buffer[2] | ((uint16_t)read_buffer[3] << 8) ))) * gyroscaling;
+    imu_state->gyro_z = ((float)((int16_t)( read_buffer[4] | ((uint16_t)read_buffer[5] << 8) ))) * gyroscaling;
+    /* 2g fsd, 1g = 9.80665m/s */
+    const float accelscaling = (2.0F * 9.80665F) / 32768.0F;
+    imu_state->acc_x = ((float)((int16_t)( read_buffer[6] | ((uint16_t)read_buffer[7] << 8) ))) * accelscaling;
+    imu_state->acc_y = ((float)((int16_t)( read_buffer[8] | ((uint16_t)read_buffer[9] << 8) ))) * accelscaling;
+    imu_state->acc_z = ((float)((int16_t)( read_buffer[10] | ((uint16_t)read_buffer[11] << 8) ))) * accelscaling;
+    UNLOCK;
+    return true;
 }
 
 /**
  * @brief update task temperature
  */
-void lsm6ds3_task_temperature( void )
+bool lsm6ds3_task_temperature( void )
 {
     uint8_t read_buffer[2] = { 0U };
     int ret = lsm6ds3_read( OUT_TEMP_L, read_buffer, sizeof(read_buffer) );
-    if (ret >= 0)
+    if ( ret < 0 || imu_state == NULL )
     {
-        if ( imu_state == NULL )
-        {
-            return;
-        }
-
-        LOCK;
-        imu_state->temperature = (((float)((int16_t)(read_buffer[0] | ((uint16_t)read_buffer[1] << 8)))) * 0.001953125F) + 23.0F;
-        UNLOCK;
+        return false;
     }
+
+    LOCK;
+    imu_state->temperature = (((float)((int16_t)(read_buffer[0] | ((uint16_t)read_buffer[1] << 8)))) * 0.001953125F) + 23.0F;
+    UNLOCK;
+    return true;
 }
 
 /**
  * @brief update task steps
  */
-void lsm6ds3_task_steps( void )
+bool lsm6ds3_task_steps( void )
 {
     uint8_t read_buffer[2] = { 0U };
     int ret = lsm6ds3_read( STEP_COUNTER_L, read_buffer, sizeof(read_buffer) );
-    if (ret >= 0)
+    if ( ret < 0 || imu_state == NULL )
     {
-        if ( imu_state == NULL )
-        {
-            return;
-        }
-
-        LOCK;
-        imu_state->steps += (uint16_t)read_buffer[0] | ((uint16_t)read_buffer[1] << 8);
-        /* Reset the step count by reasserting the pedometer enable value. */
-        uint8_t write_buffer = 0x14;
-        lsm6ds3_write( CTRL10_C, &write_buffer, 1 );
-        UNLOCK;
+        return false;
     }
+
+    LOCK;
+    imu_state->steps += (uint16_t)read_buffer[0] | ((uint16_t)read_buffer[1] << 8);
+    /* Reset the step count by reasserting the pedometer enable value. */
+    uint8_t write_buffer = 0x14;
+    lsm6ds3_write( CTRL10_C, &write_buffer, 1 );
+    UNLOCK;
+    return true;
 }
 
 /**

@@ -5,9 +5,9 @@
 #include "tildagon_imu.h"
 
 extern int  lsm6ds3_init( tildagon_imu_state_t *state );
-extern void lsm6ds3_task_acc_gyro( void );
-extern void lsm6ds3_task_temperature( void );
-extern void lsm6ds3_task_steps( void );
+extern bool lsm6ds3_task_acc_gyro( void );
+extern bool lsm6ds3_task_temperature( void );
+extern bool lsm6ds3_task_steps( void );
 extern void lsm6ds3_read_acc_mps(float *x, float *y, float *z);
 extern void lsm6ds3_read_gyro_dps(float *x, float *y, float *z);
 extern void lsm6ds3_read_steps(uint32_t *steps);

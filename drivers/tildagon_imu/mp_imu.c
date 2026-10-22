@@ -1,5 +1,6 @@
 
 #include "tildagon_imu.h"
+#include "tildagon_i2c_manager.h"
 
 #include "py/builtin.h"
 #include "py/runtime.h"
@@ -127,7 +128,7 @@ static mp_obj_t mp_imu_set_period(size_t n_args, const mp_obj_t *pos_args, mp_ma
     mp_arg_parse_all(n_args, pos_args, kw_args, MP_ARRAY_SIZE(allowed_args), allowed_args, args);
 
     imu_group_t group = (imu_group_t)args[ARG_group].u_int;
-    uint16_t period_ms = TILDAGON_I2C_MGR_PERIOD_OFF;
+    uint16_t period_ms = TILDAGON_IMU_PERIOD_OFF;
     if (args[ARG_period_ms].u_obj != mp_const_none) {
         mp_int_t requested_period = mp_obj_get_int(args[ARG_period_ms].u_obj);
         if (requested_period < (mp_int_t)TILDAGON_I2C_MGR_MIN_PERIOD_MS ||
@@ -144,7 +145,7 @@ static MP_DEFINE_CONST_FUN_OBJ_KW(mp_imu_set_period_obj, 2, mp_imu_set_period);
 
 static mp_obj_t mp_imu_get_period(mp_obj_t group) {
     uint16_t period_ms = tildagon_imu_get_period((imu_group_t)mp_obj_get_int(group));
-    if (period_ms == TILDAGON_I2C_MGR_PERIOD_OFF) {
+    if (period_ms == TILDAGON_IMU_PERIOD_OFF) {
         return mp_const_none;
     }
     return mp_obj_new_int_from_uint(period_ms);
@@ -169,7 +170,7 @@ static const mp_rom_map_elem_t globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_STEPS), MP_ROM_INT(IMU_GROUP_STEPS) },
     { MP_ROM_QSTR(MP_QSTR_COMPASS), MP_ROM_INT(IMU_GROUP_COMPASS) },
     // equivalent to passing None to set_period(); get_period() always returns None (not OFF) when off
-    { MP_ROM_QSTR(MP_QSTR_OFF), MP_ROM_INT(TILDAGON_I2C_MGR_PERIOD_OFF) },
+    { MP_ROM_QSTR(MP_QSTR_OFF), MP_ROM_INT(TILDAGON_IMU_PERIOD_OFF) },
 };
 
 static MP_DEFINE_CONST_DICT(globals, globals_table);
