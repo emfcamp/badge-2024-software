@@ -34,16 +34,10 @@ typedef struct
  * gets its own (much smaller) slot type rather than sharing a union with
  * i2c_mgr_step_job_t, which would force every callback job to pay for
  * step-job storage it never uses. */
-typedef union
-{
-    tildagon_i2c_mgr_job_fn_t callback;
-    tildagon_i2c_mgr_phased_job_fn_t phased_callback;
-} i2c_mgr_callback_fn_t;
-
 typedef struct
 {
     i2c_mgr_job_hdr_t hdr;
-    i2c_mgr_callback_fn_t fn;
+    tildagon_i2c_mgr_job_fn_t callback;
 } i2c_mgr_callback_job_t;
 
 typedef struct
@@ -57,12 +51,11 @@ typedef struct
  * (callback vs step-based) is implied by which handle range a handle falls
  * in, not a flag bit - see i2c_mgr_is_step_handle(). */
 #define JOB_FLAG_IN_USE          (1U << 0)
-#define JOB_FLAG_PHASED_CALLBACK (1U << 1)
-#define JOB_FLAG_VALID           (1U << 2)
-#define JOB_FLAG_RUN_ONCE_PENDING (1U << 3)
+#define JOB_FLAG_VALID           (1U << 1)
+#define JOB_FLAG_RUN_ONCE_PENDING (1U << 2)
+#define JOB_FLAG_HIGH_PRIORITY   (1U << 3)
 #define JOB_STATUS_SHIFT         (4U)
 #define JOB_STATUS_MASK          (7U << JOB_STATUS_SHIFT)
-#define JOB_FLAG_HIGH_PRIORITY   (1U << 7)
 
 /* Zero-initialised: every slot starts free. Handles [0, MAX_CALLBACK_JOBS)
  * index callback_jobs; handles [MAX_CALLBACK_JOBS, MAX_JOBS) index
@@ -238,17 +231,8 @@ static inline void i2c_mgr_run_job( int handle )
     {
         JOB_LOCK;
         i2c_mgr_set_status( &callback_jobs[handle].hdr, TILDAGON_I2C_MGR_STATUS_PENDING );
-        bool phased = i2c_mgr_job_flag( &callback_jobs[handle].hdr, JOB_FLAG_PHASED_CALLBACK );
         JOB_UNLOCK;
-
-        if ( phased )
-        {
-            callback_jobs[handle].fn.phased_callback( TILDAGON_I2C_MGR_PHASE_RUN );
-        }
-        else
-        {
-            callback_jobs[handle].fn.callback();
-        }
+        callback_jobs[handle].callback();
         i2c_mgr_finish_attempt( &callback_jobs[handle].hdr, TILDAGON_I2C_MGR_STATUS_SUCCESS );
     }
     else
@@ -345,22 +329,11 @@ static void i2c_mgr_task( void* arg )
                 if ( run_job )
                 {
                     i2c_mgr_run_job( i );
-                    bool phased_callback = false;
                     JOB_LOCK;
                     if ( run_once )
                     {
                         i2c_mgr_hdr( i )->flags &= ~JOB_FLAG_RUN_ONCE_PENDING;
                     }
-                    phased_callback = !i2c_mgr_is_step_handle( i ) &&
-                                      i2c_mgr_job_flag( i2c_mgr_hdr( i ), JOB_FLAG_PHASED_CALLBACK );
-                    JOB_UNLOCK;
-
-                    if ( phased_callback )
-                    {
-                        callback_jobs[i].fn.phased_callback( TILDAGON_I2C_MGR_PHASE_COMPLETE );
-                    }
-
-                    JOB_LOCK;
                     running_handle = -1;
                     JOB_UNLOCK;
                 }
@@ -378,12 +351,10 @@ void tildagon_i2c_mgr_init( void )
                  &manager_task );
 }
 
-static int i2c_mgr_register_callback( i2c_mgr_callback_fn_t callback, uint16_t period_ms,
-                                      bool high_priority, bool phased )
+static int i2c_mgr_register_callback( tildagon_i2c_mgr_job_fn_t callback, uint16_t period_ms,
+                                      bool high_priority )
 {
-    if ( (!phased && callback.callback == NULL) ||
-         (phased && callback.phased_callback == NULL) ||
-         !i2c_mgr_period_valid( period_ms ) )
+    if ( callback == NULL || !i2c_mgr_period_valid( period_ms ) )
     {
         ESP_LOGW( TAG, "register: invalid callback or period %ums", (unsigned)period_ms );
         return -1;
@@ -395,19 +366,11 @@ static int i2c_mgr_register_callback( i2c_mgr_callback_fn_t callback, uint16_t p
     {
         if ( !i2c_mgr_job_flag( &callback_jobs[i].hdr, JOB_FLAG_IN_USE ) && i != running_handle )
         {
-            if ( phased )
-            {
-                callback_jobs[i].fn.phased_callback = callback.phased_callback;
-            }
-            else
-            {
-                callback_jobs[i].fn.callback = callback.callback;
-            }
+            callback_jobs[i].callback = callback;
             callback_jobs[i].hdr.period_ms = period_ms;
             callback_jobs[i].hdr.next_due_us = (uint32_t)esp_timer_get_time();
             callback_jobs[i].hdr.flags = JOB_FLAG_IN_USE |
-                            (high_priority ? JOB_FLAG_HIGH_PRIORITY : 0) |
-                            (phased ? JOB_FLAG_PHASED_CALLBACK : 0);
+                            (high_priority ? JOB_FLAG_HIGH_PRIORITY : 0);
             handle = i;
             break;
         }
@@ -425,15 +388,7 @@ static int i2c_mgr_register_callback( i2c_mgr_callback_fn_t callback, uint16_t p
 int tildagon_i2c_mgr_register( tildagon_i2c_mgr_job_fn_t callback, uint16_t period_ms,
                                bool high_priority )
 {
-    i2c_mgr_callback_fn_t callback_fn = { .callback = callback };
-    return i2c_mgr_register_callback( callback_fn, period_ms, high_priority, false );
-}
-
-int tildagon_i2c_mgr_register_phased( tildagon_i2c_mgr_phased_job_fn_t callback,
-                                      uint16_t period_ms, bool high_priority )
-{
-    i2c_mgr_callback_fn_t callback_fn = { .phased_callback = callback };
-    return i2c_mgr_register_callback( callback_fn, period_ms, high_priority, true );
+    return i2c_mgr_register_callback( callback, period_ms, high_priority );
 }
 
 int tildagon_i2c_mgr_register_steps( uint8_t port, uint8_t i2c_addr,

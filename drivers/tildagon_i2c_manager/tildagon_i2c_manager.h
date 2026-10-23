@@ -13,11 +13,11 @@
 
 /* Of those, a fixed sub-range is reserved for lightweight "callback" jobs -
  * a bare function pointer plus scheduling state, no step/cache storage, so
- * they don't pay for step-job storage they never use. This is currently
- * only used internally by the AW9523B and IMU drivers (accel/gyro, temperature, steps -
- * one per continuously-polled sensor group; the compass is optional and
- * registers as a step-based job instead, see qmc6309.c). Handles below this
- * value are callback jobs, the rest are step-based - see
+ * they don't pay for step-job storage they never use. These are currently
+ * used by the IMU drivers (accel/gyro, temperature, and steps - one per
+ * continuously-polled sensor group; the compass is optional and registers as
+ * a step-based job instead, see qmc6309.c). Handles below this value are
+ * callback jobs, the rest are step-based - see
  * tildagon_i2c_mgr_register() vs tildagon_i2c_mgr_register_steps(). Bump
  * this (and the matching _Static_assert next to the IMU's registration
  * calls) if a new callback-based sensor group is ever added. */
@@ -40,14 +40,6 @@
  * (e.g. via tildagon_mux_i2c_transaction / tildagon_i2c_reg_read) and
  * caching the result; the manager only decides when to call it. */
 typedef void (*tildagon_i2c_mgr_job_fn_t)( void );
-
-typedef enum
-{
-    TILDAGON_I2C_MGR_PHASE_RUN,
-    TILDAGON_I2C_MGR_PHASE_COMPLETE,
-} tildagon_i2c_mgr_phase_t;
-
-typedef void (*tildagon_i2c_mgr_phased_job_fn_t)( tildagon_i2c_mgr_phase_t phase );
 
 typedef enum
 {
@@ -101,12 +93,6 @@ extern void tildagon_i2c_mgr_init( void );
  * if the period is invalid or the job table is full. */
 extern int tildagon_i2c_mgr_register( tildagon_i2c_mgr_job_fn_t callback,
                                       uint16_t period_ms, bool high_priority );
-
-/* As above, but invokes callback first with TILDAGON_I2C_MGR_PHASE_RUN, then
- * with TILDAGON_I2C_MGR_PHASE_COMPLETE after the manager has published the
- * final status and made a one-shot job re-armable. */
-extern int tildagon_i2c_mgr_register_phased( tildagon_i2c_mgr_phased_job_fn_t callback,
-                                             uint16_t period_ms, bool high_priority );
 
 /* Registers a generic multi-step job (for hexpansion sensors etc.) that the
  * manager's background task executes directly - no per-sensor C code

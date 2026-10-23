@@ -1,22 +1,12 @@
 #include "aw9523b.h"
 #include <assert.h>
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#include "freertos/task.h"
+#include <string.h>
 
 #include "tildagon_i2c.h"
-#include "tildagon_i2c_manager.h"
 #include "esp_err.h"
-//#include "esp_log.h"
 
 #define READ ( MP_MACHINE_I2C_FLAG_WRITE1 | MP_MACHINE_I2C_FLAG_READ | MP_MACHINE_I2C_FLAG_STOP )
 #define WRITE MP_MACHINE_I2C_FLAG_STOP
-
-//static const char *TAG = "aw9523b";
-
-static int8_t m_aw9523b_i2c_manager_job_handle = -1;
-static SemaphoreHandle_t m_aw9523b_i2c_manager_job_sem = NULL;
 
 static void aw9523b_check_valid_pin(aw9523b_pin_t pin) {
     assert(pin <= 15);
@@ -41,63 +31,6 @@ static esp_err_t aw9523b_writeregs(aw9523b_device_t *dev, uint8_t reg, const uin
     memcpy(buf+1, regs, nregs);
     mp_machine_i2c_buf_t buffer[1] = { { .len = nregs+1, .buf = buf } };
     return tildagon_mux_i2c_transaction(dev->mux, dev->i2c_addr, 1, (mp_machine_i2c_buf_t*)&buffer, WRITE);
-}
-
-
-/* Structure for a single register write via the I2C manager.
-   This is used to store the details of a pending write operation
-   so that the I2C manager can execute it asynchronously. */
-typedef struct {
-    uint8_t reg;
-    uint8_t value;
-    uint8_t i2c_addr : 7;
-    uint8_t mux_port : 3;
-} aw9523b_single_reg_write_t;
-
-static aw9523b_single_reg_write_t m_aw9523b_single_reg_write;
-
-static esp_err_t aw9523b_writeregs_via_i2c_manager(aw9523b_device_t *dev, uint8_t reg, const uint8_t *regs, size_t nregs) {
-    if ((nregs > 1) || (m_aw9523b_i2c_manager_job_sem == NULL) || (m_aw9523b_i2c_manager_job_handle < 0)) {
-        return aw9523b_writeregs(dev, reg, regs, nregs);
-    }
-    if (xSemaphoreTake(m_aw9523b_i2c_manager_job_sem, pdMS_TO_TICKS(100)) != pdTRUE) {
-        return ESP_ERR_TIMEOUT;
-    }
-    m_aw9523b_single_reg_write.reg = reg;
-    m_aw9523b_single_reg_write.value = regs[0];
-    m_aw9523b_single_reg_write.i2c_addr = (uint8_t)dev->i2c_addr;
-    m_aw9523b_single_reg_write.mux_port = (uint8_t)dev->mux->port;
-
-    //ESP_LOGI(TAG, "Arm: reg=0x%02X, value=0x%02X", m_aw9523b_single_reg_write.reg, m_aw9523b_single_reg_write.value);
-    if (!tildagon_i2c_mgr_run_once(m_aw9523b_i2c_manager_job_handle)) {
-        //ESP_LOGW(TAG, "Failed to arm run once job - giving semaphore");
-        xSemaphoreGive(m_aw9523b_i2c_manager_job_sem);
-        return aw9523b_writeregs(dev, reg, regs, nregs);
-    }
-    return ESP_OK;
-}
-
-
-// callback for the i2c manager to write single registers e.g. to set pin states
-// Two phases:
-// - run - to do the actual I2C write,
-// - complete - to release the semaphore only AFTER the i2c_manager has finished the transaction
-// otherwise we can try to start another i2c_manager job while the previous one is still running
-void aw9523b_writereg_handler(tildagon_i2c_mgr_phase_t phase)
-{
-    if ((phase == TILDAGON_I2C_MGR_PHASE_COMPLETE) && (m_aw9523b_i2c_manager_job_sem)) {
-        xSemaphoreGive(m_aw9523b_i2c_manager_job_sem);
-        return;
-    }
-
-    // TILDAGON_I2C_MGR_PHASE_RUN
-    //ESP_LOGI(TAG, "Write reg=0x%02X, value=0x%02X", m_aw9523b_single_reg_write.reg, m_aw9523b_single_reg_write.value);
-    uint8_t buffer_data[2] = { m_aw9523b_single_reg_write.reg, m_aw9523b_single_reg_write.value };
-    mp_machine_i2c_buf_t buffer[1] = { { .len = sizeof(buffer_data), .buf = buffer_data } };
-    tildagon_mux_i2c_obj_t *mux = tildagon_get_mux_obj(m_aw9523b_single_reg_write.mux_port);
-
-    tildagon_mux_i2c_transaction(mux, m_aw9523b_single_reg_write.i2c_addr, 1,
-                                (mp_machine_i2c_buf_t *)&buffer, WRITE );
 }
 
 
@@ -129,19 +62,6 @@ void aw9523b_init(aw9523b_device_t *dev)
     // mode was left at its power-on-reset value, so seed the shadow directly
     dev->mode_values[0] = 0xFFU;
     dev->mode_values[1] = 0xFFU;
-
-    // register a callback job with the i2c manager for use in writing single registers
-    if (m_aw9523b_i2c_manager_job_handle < 0) {
-        m_aw9523b_i2c_manager_job_handle = (int8_t)tildagon_i2c_mgr_register_phased(
-            aw9523b_writereg_handler, TILDAGON_I2C_MGR_PERIOD_OFF, true );
-    }
-    if (m_aw9523b_i2c_manager_job_sem == NULL) {
-        m_aw9523b_i2c_manager_job_sem = xSemaphoreCreateBinary();
-        if (m_aw9523b_i2c_manager_job_sem) {
-            //ESP_LOGI(TAG, "Creating and giving semaphore");
-            xSemaphoreGive(m_aw9523b_i2c_manager_job_sem);
-        }
-    }
 }
 
 
@@ -180,7 +100,7 @@ void aw9523b_pin_set_output(aw9523b_device_t *dev, aw9523b_pin_t pin, aw9523b_pi
     } else {
         dev->output_values[port] &= ~pin_mask;
     }
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->output_values[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->output_values[port], 1);
 }
 
 void aw9523b_pin_toggle(aw9523b_device_t *dev, aw9523b_pin_t pin) {
@@ -194,7 +114,7 @@ void aw9523b_pin_toggle(aw9523b_device_t *dev, aw9523b_pin_t pin) {
     } else {
         dev->output_values[port] |= pin_mask;
     }
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->output_values[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->output_values[port], 1);
 }
 
 bool aw9523b_pin_get_direction(aw9523b_device_t *dev, aw9523b_pin_t pin) {
@@ -216,7 +136,7 @@ void aw9523b_pin_set_direction(aw9523b_device_t *dev, aw9523b_pin_t pin, aw9523b
     } else {
         dev->direction_values[port] &= ~pin_mask;
     }
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->direction_values[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->direction_values[port], 1);
 }
 
 aw9523b_pin_mode_t aw9523b_pin_get_mode(aw9523b_device_t *dev, aw9523b_pin_t pin) {
@@ -238,7 +158,7 @@ void aw9523b_pin_set_mode(aw9523b_device_t *dev, aw9523b_pin_t pin, aw9523b_pin_
     } else {
         dev->mode_values[port] &= ~pin_mask;
     }
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->mode_values[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->mode_values[port], 1);
 }
 
 void aw9523b_irq_register(aw9523b_device_t *dev, aw9523b_pin_t pin, aw9523b_irq_callback_t callback) {
@@ -257,7 +177,7 @@ void aw9523b_irq_enable(aw9523b_device_t *dev, aw9523b_pin_t pin) {
     uint8_t pin_mask = 1 << aw9523b_portpin(pin);
     uint8_t reg = 0x06 + port;
     dev->irq_enables[port] &= ~pin_mask;
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->irq_enables[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->irq_enables[port], 1);
 }
 
 void aw9523b_irq_disable(aw9523b_device_t *dev, aw9523b_pin_t pin) {
@@ -266,7 +186,7 @@ void aw9523b_irq_disable(aw9523b_device_t *dev, aw9523b_pin_t pin) {
     uint8_t pin_mask = 1 << aw9523b_portpin(pin);
     uint8_t reg = 0x06 + port;
     dev->irq_enables[port] |= pin_mask;
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &dev->irq_enables[port], 1);
+    aw9523b_writeregs(dev, reg, &dev->irq_enables[port], 1);
 }
 
 void aw9523b_irq_handler(aw9523b_device_t *dev)
@@ -314,5 +234,5 @@ void aw9523b_pin_set_drive(aw9523b_device_t *dev, aw9523b_pin_t pin, uint8_t dri
     };
 
     uint8_t reg = drive_regs[port][pin_index];
-    aw9523b_writeregs_via_i2c_manager(dev, reg, &drive, 1);
+    aw9523b_writeregs(dev, reg, &drive, 1);
 }
