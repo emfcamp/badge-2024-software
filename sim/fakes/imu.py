@@ -55,5 +55,13 @@ def temperature_read() -> float:
     return 23.4
 
 
+_step_count = 1337
+
+
 def step_counter_read() -> int:
-    return 1337
+    return _step_count
+
+
+def step_counter_reset() -> None:
+    global _step_count
+    _step_count = 0

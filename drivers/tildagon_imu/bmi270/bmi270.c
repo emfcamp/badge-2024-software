@@ -46,9 +46,16 @@
 
 #define BMI2_CHIP_ID_ADDR            0x00U
 #define BMI2_STATUS_ADDR             0x03U
+#define BMI2_INTERNAL_STATUS_ADDR    0x21U
 #define BMI2_ACC_DATA_ADDR           0x0CU
 #define BMI2_GYR_DATA_ADDR           0x12U
-#define BMI2_STEP_COUNTER_DATA_ADDR  0x1EU
+#define BMI2_SC_OUT_0_ADDR           0x1EU
+#define BMI2_FEAT_PAGE_ADDR          0x2FU
+#define BMI270_STEP_COUNTER_PAGE     0x06U
+#define BMI270_STEP_COUNTER_CONFIG_ADDR 0x32U
+#define BMI270_STEP_COUNTER_WATERMARK_MASK 0x03FFU
+#define BMI270_STEP_COUNTER_RESET_MASK 0x0400U
+#define BMI270_STEP_COUNTER_ENABLE_MASK 0x1000U
 #define BMI2_TEMP_DATA_ADDR          0x22U
 #define BMI2_ACC_CONF_ADDR           0x40U
 #define BMI2_GYR_CONF_ADDR           0x42U
@@ -62,6 +69,8 @@
 #define BMI270_CONFIG_FILE_SIZE      8192U
 #define BMI270_CONFIG_FILE_WRITE_LEN 256U
 #define BMI2_CONF_LOAD_EN_MASK       0x01U
+#define BMI2_CONFIG_LOAD_STATUS_MASK 0x0FU
+#define BMI2_CONFIG_LOAD_SUCCESS     0x01U
 
 #define BMI270_CHIP_ID               0x24U
 #define BMI2_SOFT_RESET_CMD          0xB6U
@@ -133,13 +142,42 @@ static int bmi270_wait_for_status( uint8_t mask, uint32_t timeout_ms )
     }
 }
 
+static int bmi270_wait_for_config_load( uint32_t timeout_ms )
+{
+    TickType_t start = xTaskGetTickCount();
+    for ( ;; )
+    {
+        uint8_t status = 0U;
+        if ( bmi270_read( BMI2_INTERNAL_STATUS_ADDR, &status, 1U ) < 0 )
+        {
+            return -1;
+        }
+
+        if ( (status & BMI2_CONFIG_LOAD_STATUS_MASK) ==
+             BMI2_CONFIG_LOAD_SUCCESS )
+        {
+            return 0;
+        }
+
+        if ( ( xTaskGetTickCount() - start ) >= pdMS_TO_TICKS( timeout_ms ) )
+        {
+            return -1;
+        }
+        vTaskDelay( pdMS_TO_TICKS( 1U ) );
+    }
+}
+
 static void bmi270_update_step_count( uint32_t new_count )
 {
     if ( imu_state == NULL )
     {
         return;
     }
-    imu_state->steps = new_count;
+    // Allow for counter wrap-around by using a 16-bit delta
+    uint32_t previous_count = imu_state->last_step_count;
+    uint16_t delta = (uint16_t)(new_count - previous_count);
+    imu_state->last_step_count = new_count;
+    imu_state->steps += delta;
 }
 
 static int bmi270_write_config_file_chunk( uint16_t index, const uint8_t *config_data, uint16_t write_len )
@@ -187,7 +225,6 @@ static int bmi270_write_config_file( void )
     {
         return ret;
     }
-    vTaskDelay( pdMS_TO_TICKS( 1U ) );
 
     reg_data = BMI2_SET_BIT_POS0( reg_data, BMI2_ADV_POW_EN, BMI2_DISABLE );
     ret = bmi270_write( BMI2_PWR_CONF_ADDR, &reg_data, 1U );
@@ -195,7 +232,6 @@ static int bmi270_write_config_file( void )
     {
         return ret;
     }
-    vTaskDelay( pdMS_TO_TICKS( 1U ) );
 
     ret = bmi270_read( BMI2_INIT_CTRL_ADDR, &reg_data, 1U );
     if ( ret < 0 )
@@ -258,6 +294,11 @@ static int bmi270_write_config_file( void )
         return ret;
     }
 
+    if ( bmi270_wait_for_config_load( 20U ) < 0 )
+    {
+        return ESP_FAIL;
+    }
+
     ret = bmi270_read( BMI2_PWR_CONF_ADDR, &reg_data, 1U );
     if ( ret < 0 )
     {
@@ -271,18 +312,77 @@ static int bmi270_write_config_file( void )
 
 static int bmi270_step_read_raw( uint32_t *count )
 {
-    uint8_t read_buffer[4] = { 0U };
-    int ret = tildagon_i2c_reg_read( TILDAGON_SYS_I2C_PORT, ADDRESS,
-                                     BMI2_STEP_COUNTER_DATA_ADDR, read_buffer,
-                                     sizeof(read_buffer) );
-    if ( ret >= 0 )
+    uint8_t direct_data[2] = { 0U };
+    int ret = bmi270_read( BMI2_SC_OUT_0_ADDR, direct_data,
+                           sizeof(direct_data) );
+    if ( ret < 0 )
     {
-        *count = (uint32_t)read_buffer[0] |
-                 ((uint32_t)read_buffer[1] << 8) |
-                 ((uint32_t)read_buffer[2] << 16) |
-                 ((uint32_t)read_buffer[3] << 24);
+        return ret;
     }
+
+    uint32_t direct_count = (uint32_t)direct_data[0] |
+                            ((uint32_t)direct_data[1] << 8);
+    *count = direct_count;
     return ret;
+}
+
+static int bmi270_enable_step_counter( void )
+{
+    uint8_t feature_page = BMI270_STEP_COUNTER_PAGE;
+    uint8_t feature_config[2] = { 0U, 0U };
+    int ret = bmi270_write( BMI2_FEAT_PAGE_ADDR, &feature_page, 1U );
+    if ( ret < 0 )
+    {
+        return ret;
+    }
+
+    ret = bmi270_read( BMI270_STEP_COUNTER_CONFIG_ADDR, feature_config,
+                       sizeof(feature_config) );
+    if ( ret < 0 )
+    {
+        return ret;
+    }
+
+    uint16_t step_config = (uint16_t)feature_config[0] |
+                           ((uint16_t)feature_config[1] << 8U);
+    step_config = (uint16_t)((step_config & (uint16_t)~BMI270_STEP_COUNTER_WATERMARK_MASK) | 1U);
+    step_config |= BMI270_STEP_COUNTER_ENABLE_MASK;
+    feature_config[0] = (uint8_t)step_config;
+    feature_config[1] = (uint8_t)(step_config >> 8U);
+
+    ret = bmi270_write( BMI270_STEP_COUNTER_CONFIG_ADDR, feature_config,
+                        sizeof(feature_config) );
+    if ( ret < 0 )
+    {
+        return ret;
+    }
+    return ESP_OK;
+}
+
+static int bmi270_reset_step_counter( void )
+{
+    uint8_t feature_page = BMI270_STEP_COUNTER_PAGE;
+    uint8_t feature_config[2] = { 0U, 0U };
+    int ret = bmi270_write( BMI2_FEAT_PAGE_ADDR, &feature_page, 1U );
+    if ( ret < 0 )
+    {
+        return ret;
+    }
+
+    ret = bmi270_read( BMI270_STEP_COUNTER_CONFIG_ADDR, feature_config,
+                       sizeof(feature_config) );
+    if ( ret < 0 )
+    {
+        return ret;
+    }
+
+    uint16_t step_config = (uint16_t)feature_config[0] |
+                           ((uint16_t)feature_config[1] << 8U);
+    step_config |= BMI270_STEP_COUNTER_RESET_MASK;
+    feature_config[0] = (uint8_t)step_config;
+    feature_config[1] = (uint8_t)(step_config >> 8U);
+    return bmi270_write( BMI270_STEP_COUNTER_CONFIG_ADDR, feature_config,
+                         sizeof(feature_config) );
 }
 
 int bmi270_write(uint8_t reg_addr, uint8_t *reg_data, uint8_t len )
@@ -301,16 +401,18 @@ int bmi270_set_period(uint16_t period_ms)
 {
     uint8_t acc_config[2] = { 0U, 0U };
     uint8_t gyr_config[2] = { 0U, 0U };
-    uint8_t odr = ODR_25HZ;
+    uint8_t acc_odr = ODR_50HZ; // minimum for step counting to work reliably
+    uint8_t gyr_odr = ODR_25HZ;
     int ret;
 
-    if ( period_ms <= 10U )
+    if ( period_ms <= 19U )
     {
-        odr = ODR_100HZ;
+        acc_odr = ODR_100HZ;
+        gyr_odr = ODR_100HZ;
     }
-    else if ( period_ms <= 20U )
+    else if ( period_ms <= 39U )
     {
-        odr = ODR_50HZ;
+        gyr_odr = ODR_50HZ;
     }
 
     ret = bmi270_read( BMI2_ACC_CONF_ADDR, acc_config, sizeof(acc_config) );
@@ -325,9 +427,9 @@ int bmi270_set_period(uint16_t period_ms)
         return ret;
     }
 
-    acc_config[0] = (uint8_t)((acc_config[0] & 0xF0U) | odr);
+    acc_config[0] = (uint8_t)((acc_config[0] & 0xF0U) | acc_odr);
     acc_config[1] = (uint8_t)((acc_config[1] & 0xFCU) | ACC_RANGE_2G);
-    gyr_config[0] = (uint8_t)((gyr_config[0] & 0xF0U) | odr);
+    gyr_config[0] = (uint8_t)((gyr_config[0] & 0xF0U) | gyr_odr);
     gyr_config[1] = (uint8_t)((gyr_config[1] & 0xF8U) | GYR_RANGE_2000);
 
     ret = bmi270_write( BMI2_ACC_CONF_ADDR, acc_config, sizeof(acc_config) );
@@ -349,8 +451,8 @@ int bmi270_init( tildagon_imu_state_t *state )
     }
 
     uint8_t chip_id = 0U;
-    uint8_t acc_config[2] = { 0xA6U, 0x00U };
-    uint8_t gyr_config[2] = { 0xA6U, 0x00U };
+    uint8_t acc_config[2] = { 0xA7U, 0x00U };   // odr = 50Hz
+    uint8_t gyr_config[2] = { 0xA6U, 0x00U };   // odr = 25Hz
     int ret;
 
     if (imu_state->flags & FLAG_INITIALISED)
@@ -390,10 +492,9 @@ int bmi270_init( tildagon_imu_state_t *state )
     {
         return ESP_FAIL;
     }
-    vTaskDelay( pdMS_TO_TICKS( 2U ) );
 
     /* Port the Bosch config-file load right after reset, before enabling the
-     * measurement channels. This is the critical step that advances the chip
+     * measurement channels. This step that advances the chip
      * out of the command-ready state and into the normal-ready flow. */
     ret = bmi270_write_config_file();
     if ( ret < 0 )
@@ -430,9 +531,6 @@ int bmi270_init( tildagon_imu_state_t *state )
         return ESP_FAIL;
     }
 
-    /* write_config_file() leaves advanced power-save mode re-enabled (as the
-     * Bosch reference does), so it must be disabled again here or the
-     * accel/gyro only sample intermittently and DRDY never asserts. */
     uint8_t pwr_conf = 0U;
     ret = bmi270_read( BMI2_PWR_CONF_ADDR, &pwr_conf, 1U );
     if ( ret < 0 )
@@ -442,6 +540,12 @@ int bmi270_init( tildagon_imu_state_t *state )
 
     pwr_conf = BMI2_SET_BIT_POS0( pwr_conf, BMI2_ADV_POW_EN, BMI2_DISABLE );
     ret = bmi270_write( BMI2_PWR_CONF_ADDR, &pwr_conf, 1U );
+    if ( ret < 0 )
+    {
+        return ESP_FAIL;
+    }
+
+    ret = bmi270_enable_step_counter();
     if ( ret < 0 )
     {
         return ESP_FAIL;
@@ -495,7 +599,6 @@ void bmi270_read_steps(uint32_t *steps)
 
     LOCK;
     *steps = imu_state->steps;
-    imu_state->steps = 0U;
     UNLOCK;
 }
 
@@ -506,8 +609,14 @@ void bmi270_reset_steps( void )
         return;
     }
 
+    if ( bmi270_reset_step_counter() < 0 )
+    {
+        return;
+    }
+
     LOCK;
     imu_state->steps = 0U;
+    imu_state->last_step_count = 0U;
     UNLOCK;
 }
 
