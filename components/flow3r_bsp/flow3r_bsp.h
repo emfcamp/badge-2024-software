@@ -37,5 +37,8 @@ void flow3r_bsp_display_send_rect(const void *data,
 // No-op if display hasn't been successfully initialized.
 void flow3r_bsp_display_set_backlight(uint8_t percent);
 
+// Put the display controller to sleep (blank, backlight stays on) or wake it.
+void flow3r_bsp_display_set_sleep(uint8_t sleep);
+
 // Badge hardware generation name, human-readable.
 extern const char *flow3r_bsp_hw_name;

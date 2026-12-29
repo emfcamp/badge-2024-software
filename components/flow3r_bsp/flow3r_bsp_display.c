@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 
 #include "flow3r_bsp_gc9a01.h"
@@ -72,6 +74,15 @@ void flow3r_bsp_display_send_rect(const void *data,
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "display rect blit failed: %s", esp_err_to_name(ret));
     }
+}
+
+void flow3r_bsp_display_set_sleep(uint8_t sleep) {
+    if (!gc9a01_initialized) {
+        return;
+    }
+    flow3r_bsp_gc9a01_sleep_mode_set(&gc9a01, sleep);
+    // the controller needs 120 ms between sleep in and out
+    vTaskDelay(120 / portTICK_PERIOD_MS);
 }
 
 void flow3r_bsp_display_set_backlight(uint8_t percent) {
