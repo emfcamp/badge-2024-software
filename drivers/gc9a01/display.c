@@ -137,7 +137,14 @@ static mp_obj_t hexagon(size_t n_args, const mp_obj_t *args) {
 static MP_DEFINE_CONST_FUN_OBJ_VAR(hexagon_obj, 4, hexagon);
 
 
+static mp_obj_t display_sleep(mp_obj_t on) {
+    flow3r_bsp_display_set_sleep(mp_obj_is_true(on));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(sleep_obj, display_sleep);
+
 static const mp_rom_map_elem_t display_module_globals_table[] = {
+    { MP_ROM_QSTR(MP_QSTR_sleep), MP_ROM_PTR(&sleep_obj) },
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_display) },
     { MP_ROM_QSTR(MP_QSTR_gfx_init), MP_ROM_PTR(&gfx_init_obj) },
     { MP_ROM_QSTR(MP_QSTR_bsp_init), MP_ROM_PTR(&bsp_init_obj) },

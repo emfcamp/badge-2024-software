@@ -336,8 +336,8 @@ static esp_err_t flow3r_bsp_gc9a01_inversion_mode_set(
         return flow3r_bsp_gc9a01_cmd_sync(gc9a01, Cmd_INVOFF);
 }
 
-static esp_err_t flow3r_bsp_gc9a01_sleep_mode_set(flow3r_bsp_gc9a01_t *gc9a01,
-                                                  uint8_t mode) {
+esp_err_t flow3r_bsp_gc9a01_sleep_mode_set(flow3r_bsp_gc9a01_t *gc9a01,
+                                           uint8_t mode) {
     if (mode)
         return flow3r_bsp_gc9a01_cmd_sync(gc9a01, Cmd_SLPIN);
     else
