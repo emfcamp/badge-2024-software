@@ -25,6 +25,8 @@ aw9523b_device_t top_egpio =
 };
 
 static void iox_cb ( void* args, uint8_t event );
+static bool interrupt_latch( void );
+static void cy8cmbrx_service( void );
 
 /**
  * @brief initialise the frontboard
@@ -82,10 +84,42 @@ static void iox_cb ( void* args, uint8_t event )
  */
 void cy8cmbrx_cb( void* args ,uint8_t event )
 {
-    cy8cmbrx_status_t status = cy8cmbrx_run();
+    if ( ( event & GPIO_INTR_NEGEDGE ) == GPIO_INTR_NEGEDGE )
+    {
+        do
+        {
+            cy8cmbrx_service();
+        } while ( interrupt_latch() );
+    }
+}
+
+/**
+ * @brief get the status of the interrupt latch
+ * 
+ * @return true if the touch flip flop is set (ls1 low)
+ */
+static bool interrupt_latch( void )
+{
+    const uint8_t port = ls1 / 8U;
+    const uint8_t mask = 1U << ( ls1 % 8U );
+    const uint8_t prev = ext_pin[2].last_input_values[port];
+    bool latched = !aw9523b_pin_get_input( &ext_pin[2], ls1 );
+    /* only record the new ls1 level, leave other pins for the irq handler to report */
+    ext_pin[2].last_input_values[port] = ( prev & ~mask ) | ( ext_pin[2].last_input_values[port] & mask );
+    return latched;
+}
+
+/**
+ * @brief read the cap sense and push its events
+ */
+static void cy8cmbrx_service( void )
+{
     /* reset flip flop */
     aw9523b_pin_set_output( &ext_pin[3], int_clear, false );
     aw9523b_pin_set_output( &ext_pin[3], int_clear, true );
+    /* running the touch after resetting the flip flop makes the  
+       flip flop ready for when the cy8cmbrx's latch is reset */
+    cy8cmbrx_status_t status = cy8cmbrx_run();
     /* push events */
     for (uint8_t i = 0U; i < 2; i++)
     {
