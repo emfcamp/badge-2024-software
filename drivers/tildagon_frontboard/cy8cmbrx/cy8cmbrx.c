@@ -25,10 +25,10 @@ cy8cmbrx_status_t cy8cmbrx_run( void )
     uint8_t raw_buf[6] = { 0U };
     /* check we have the device present */
     esp_err_t err = 0xFF;
+    uint8_t count = 0U;
     while( err != ESP_OK )
     {
         err = tildagon_i2c_reg_read(TILDAGON_TOP_I2C_PORT, CY8CMBRX_ADDRESS, CY8CMBRX_BUTTON_STAT_ADR, raw_buf, 6); 
-        static uint8_t count = 0U;
         count++;
         if ( count > 3 )
         {
