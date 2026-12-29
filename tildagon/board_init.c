@@ -1,5 +1,11 @@
 #include "st3m_imu.h"
 
+#include "esp_rom_sys.h"
+#include "esp_system.h"
+#include "soc/rtc_cntl_reg.h"
+#include "soc/usb_serial_jtag_struct.h"
+#include "usb.h"
+
 #include "tildagon_power.h"
 #include "tildagon_imu.h"
 
@@ -31,4 +37,25 @@ void tildagon_startup(void)
 
     tildagon_imu_init();
 
+}
+
+/**
+ * @brief machine.bootloader(), replacing MicroPython's default which hangs.
+ *
+ * Swapping the USB PHY from OTG to the USB Serial/JTAG keeps D+ pulled up,
+ * so the host never re-enumerates and can't reach the ROM bootloader. Drop
+ * D+ briefly after the swap so it does.
+ */
+void tildagon_enter_bootloader(void)
+{
+    usb_usj_mode();
+
+    USB_SERIAL_JTAG.conf0.pad_pull_override = 1;
+    USB_SERIAL_JTAG.conf0.dp_pullup = 0;
+    esp_rom_delay_us(100 * 1000);
+    USB_SERIAL_JTAG.conf0.dp_pullup = 1;
+    USB_SERIAL_JTAG.conf0.pad_pull_override = 0;
+
+    REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+    esp_restart();
 }
