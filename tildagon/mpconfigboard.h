@@ -18,4 +18,8 @@
 #define MICROPY_PY_TILDAGON_I2C             (1)
 
 void tildagon_startup(void);
+
+void tildagon_enter_bootloader(void);
+#define MICROPY_BOARD_ENTER_BOOTLOADER(nargs, args) tildagon_enter_bootloader()
+
 #define MICROPY_BOARD_STARTUP tildagon_startup
