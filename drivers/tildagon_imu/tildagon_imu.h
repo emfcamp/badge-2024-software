@@ -50,7 +50,8 @@ extern void tildagon_imu_temperature_read( float* temperature );
 extern const char* tildagon_imu_get_id( void );
 extern int tildagon_imu_write( uint8_t address, uint8_t length, uint8_t* buffer );
 extern int tildagon_imu_read( uint8_t address, uint8_t length, uint8_t* buffer );
-extern void tildagon_imu_register_compass( int compass_job_handle, sensorfuncptr_t compass_read );
+/* Probes and registers the compass when it is present on the frontboard. */
+extern void tildagon_imu_register_compass( void );
 extern void tildagon_imu_compass_read( float* x, float*y, float*z );
 
 /* Requests a new update period (in ms) for a sensor group. For the combined

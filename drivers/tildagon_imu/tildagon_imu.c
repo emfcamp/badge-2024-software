@@ -3,6 +3,7 @@
 #include "py/mperrno.h"
 #include "bmi270.h"
 #include "lsm6ds3.h"
+#include "qmc6309.h"
 #include "tildagon_imu.h"
 #include "tildagon_i2c_manager.h"
 #include "esp_log.h"
@@ -205,9 +206,9 @@ static void tildagon_imu_update_steps( void )
     tildagon_imu_update_group( IMU_GROUP_STEPS, update_steps );
 }
 
-static void tildagon_imu_compass_notify( int handle )
+static void tildagon_imu_update_compass( void )
 {
-    if ( handle == job_handle[IMU_GROUP_COMPASS] )
+    if ( qmc6309_update() )
     {
         tildagon_imu_note_sample( IMU_GROUP_COMPASS );
     }
@@ -228,10 +229,8 @@ static void tildagon_imu_ensure_active( imu_group_t group, uint16_t legacy_perio
 
 void tildagon_imu_init( void )
 {
-    /* One callback job per group here except the compass (registered
-     * separately as a step-based job, see qmc6309.c) which is offset by one job
-     * being taken up by the AW9523B driver - if this ever grows,
-     * TILDAGON_I2C_MGR_MAX_CALLBACK_JOBS must grow with it. */
+    /* The four callback job slots are used by the three core IMU groups and
+     * the optional compass. The compass is registered after frontboard setup. */
     _Static_assert( IMU_NUM_GROUPS <= TILDAGON_I2C_MGR_MAX_CALLBACK_JOBS,
                     "not enough i2c manager callback-job slots for all callback-based IMU groups" );
 
@@ -378,10 +377,26 @@ static inline bool tildagon_imu_compass_available( void )
     return ( compass_readptr != NULL && job_handle[IMU_GROUP_COMPASS] >= 0 );
 }
 
-void tildagon_imu_register_compass( int compass_job_handle, sensorfuncptr_t compass_read )
+void tildagon_imu_register_compass( void )
 {
-    compass_readptr = compass_read;
-    job_handle[IMU_GROUP_COMPASS] = compass_job_handle;
+    if ( job_handle[IMU_GROUP_COMPASS] >= 0 )
+    {
+        return;
+    }
+    if ( qmc6309_init() != ESP_OK )
+    {
+        return;
+    }
+
+    int compass_job_handle = tildagon_i2c_mgr_register(
+        tildagon_imu_update_compass, TILDAGON_I2C_MGR_PERIOD_OFF, true );
+    if ( compass_job_handle < 0 )
+    {
+        return;
+    }
+
+    compass_readptr = qmc6309_read;
+    job_handle[IMU_GROUP_COMPASS] = (int8_t)compass_job_handle;
 
     xSemaphoreTake( imu_sample_state_mutex, portMAX_DELAY );
     xEventGroupClearBits( imu_sample_events,
@@ -389,12 +404,6 @@ void tildagon_imu_register_compass( int compass_job_handle, sensorfuncptr_t comp
                           IMU_SAMPLE_TIMEOUT_LOGGED_BIT(IMU_GROUP_COMPASS) );
     xEventGroupSetBits( imu_sample_events, IMU_SAMPLE_OFF_BIT(IMU_GROUP_COMPASS) );
     xSemaphoreGive( imu_sample_state_mutex );
-
-    if ( compass_job_handle >= 0 &&
-         !tildagon_i2c_mgr_set_notify( compass_job_handle, tildagon_imu_compass_notify ) )
-    {
-        ESP_LOGW( TAG, "failed to register compass sample notification" );
-    }
 }
 
 void tildagon_imu_compass_read( float* x, float*y, float*z )

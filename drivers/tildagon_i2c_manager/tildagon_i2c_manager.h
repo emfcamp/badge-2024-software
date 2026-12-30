@@ -13,11 +13,11 @@
 
 /* Of those, a fixed sub-range is reserved for lightweight "callback" jobs -
  * a bare function pointer plus scheduling state, no step/cache storage, so
- * they don't pay for step-job storage they never use. These are currently
- * used by the IMU drivers (accel/gyro, temperature, and steps - one per
- * continuously-polled sensor group; the compass is optional and registers as
- * a step-based job instead, see qmc6309.c). Handles below this value are
- * callback jobs, the rest are step-based - see
+ * they don't pay for step-job storage they never use. The four callback slots
+ * are reserved for the IMU groups: accel/gyro, temperature, steps, and the
+ * optional compass. The remaining six slots are step-based jobs available to
+ * apps and hexpansion sensors. Handles below this value are callback jobs, the
+ * rest are step-based - see
  * tildagon_i2c_mgr_register() vs tildagon_i2c_mgr_register_steps(). Bump
  * this (and the matching _Static_assert next to the IMU's registration
  * calls) if a new callback-based sensor group is ever added. */
