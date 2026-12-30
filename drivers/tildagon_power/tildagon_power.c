@@ -209,6 +209,9 @@ void tildagon_power_interrupt_event( void* param )
 void tildagon_power_off( void )
 {
     aw9523b_pin_set_output( &ext_pin[2], 4, false);
+    /* enable HiZ input to stop powering the badge from USB 
+       and disconnect the battery to turn the badge off */
+    bq_enable_HiZ_input( &pmic, 1 );
     bq_disconnect_battery( &pmic );
 }
 
