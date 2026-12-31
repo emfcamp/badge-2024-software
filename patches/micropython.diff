@@ -25,6 +25,40 @@ diff --git a/extmod/nimble/modbluetooth_nimble.c b/extmod/nimble/modbluetooth_ni
 index 6b000f7..29e4b1f 100644
 --- a/extmod/nimble/modbluetooth_nimble.c
 +++ b/extmod/nimble/modbluetooth_nimble.c
+@@ -431,6 +431,33 @@ static int commmon_gap_event_cb(struct ble_gap_event *event, void *arg) {
+             return 0;
+         }
+ 
++        case BLE_GAP_EVENT_REPEAT_PAIRING: {
++            // We recognized this peer but the peer doesn't recognize us.
++            DEBUG_printf("central_gap_event_cb: repeat pairing: conn_handle=%d\n", event->repeat_pairing.conn_handle);
++
++            // TODO: Consider returning BLE_GAP_REPEAT_PAIRING_IGNORE (and
++            // possibly an API to configure this).
++
++            // Delete the old bond.
++            int rc = ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
++            if (rc == 0) {
++                ble_store_util_delete_peer(&desc.peer_id_addr);
++            }
++
++            // Allow re-pairing.
++            return BLE_GAP_REPEAT_PAIRING_RETRY;
++        }
++
++        case BLE_GAP_EVENT_PASSKEY_ACTION: {
++            DEBUG_printf("central_gap_event_cb: passkey action: conn_handle=%d action=%d num=" UINT_FMT "\n", event->passkey.conn_handle, event->passkey.params.action, (mp_uint_t)event->passkey.params.numcmp);
++
++            #if MICROPY_PY_BLUETOOTH_ENABLE_PAIRING_BONDING
++            mp_bluetooth_gap_on_passkey_action(event->passkey.conn_handle, event->passkey.params.action, event->passkey.params.numcmp);
++            #endif
++
++            return 0;
++        }
++
+         default:
+             DEBUG_printf("commmon_gap_event_cb: unknown type %d\n", event->type);
+             return 0;
 @@ -1943,12 +1943,18 @@ static int ble_secret_store_read(int obj_type, const union ble_store_key *key, u
              break;
          }
