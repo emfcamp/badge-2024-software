@@ -31,6 +31,9 @@
 /* Recurring jobs must not monopolise the shared I2C bus. */
 #define TILDAGON_I2C_MGR_MIN_PERIOD_MS (10U)
 
+/* Recurring jobs are paused after this many consecutive I2C errors. */
+#define TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS (10U)
+
 /* Limits for generic step-based jobs (see tildagon_i2c_mgr_register_steps). */
 #define TILDAGON_I2C_MGR_MAX_STEPS      (5)
 #define TILDAGON_I2C_MGR_MAX_STEP_BYTES (4)
@@ -104,7 +107,10 @@ extern int tildagon_i2c_mgr_register( tildagon_i2c_mgr_job_fn_t callback,
  * table is full, num_steps is 0 or > TILDAGON_I2C_MGR_MAX_STEPS, or the
  * period is invalid, or the steps' total READ bytes exceed
  * TILDAGON_I2C_MGR_MAX_JOB_CACHE. Scheduling follows the same immediate
- * first execution and high-before-low rules as callback jobs. */
+ * first execution and high-before-low rules as callback jobs. A recurring
+ * job is paused after TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS consecutive
+ * I2C errors; it keeps its slot, cache, and status and can be retried or
+ * resumed with run_once()/set_period(). */
 extern int tildagon_i2c_mgr_register_steps( uint8_t port, uint8_t i2c_addr,
                                              const tildagon_i2c_mgr_step_t *steps, uint8_t num_steps,
                                              uint16_t period_ms, bool high_priority );

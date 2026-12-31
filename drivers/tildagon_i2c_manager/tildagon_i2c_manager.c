@@ -28,6 +28,7 @@ typedef struct
     uint32_t next_due_us;
     uint16_t period_ms;
     uint8_t flags;
+    uint8_t consecutive_errors;
 } i2c_mgr_job_hdr_t;
 
 /* A callback job is just a function pointer - no cache/step storage, so it
@@ -56,6 +57,10 @@ typedef struct
 #define JOB_FLAG_HIGH_PRIORITY   (1U << 3)
 #define JOB_STATUS_SHIFT         (4U)
 #define JOB_STATUS_MASK          (7U << JOB_STATUS_SHIFT)
+
+_Static_assert( TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS > 0U &&
+                TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS <= UINT8_MAX,
+                "consecutive error limit must fit in the job header" );
 
 /* Zero-initialised: every slot starts free. Handles [0, MAX_CALLBACK_JOBS)
  * index callback_jobs; handles [MAX_CALLBACK_JOBS, MAX_JOBS) index
@@ -127,11 +132,40 @@ static inline void i2c_mgr_wake_task( void )
     }
 }
 
-static void i2c_mgr_finish_attempt( i2c_mgr_job_hdr_t *hdr, tildagon_i2c_mgr_status_t status )
+static void i2c_mgr_finish_attempt( int handle, i2c_mgr_job_hdr_t *hdr,
+                                    tildagon_i2c_mgr_status_t status )
 {
+    bool paused = false;
     JOB_LOCK;
     i2c_mgr_set_status( hdr, status );
+    if ( status == TILDAGON_I2C_MGR_STATUS_I2C_ERROR )
+    {
+        if ( hdr->period_ms != TILDAGON_I2C_MGR_PERIOD_OFF )
+        {
+            if ( hdr->consecutive_errors <
+                 TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS )
+            {
+                hdr->consecutive_errors++;
+            }
+            if ( hdr->consecutive_errors ==
+                 TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS )
+            {
+                hdr->period_ms = TILDAGON_I2C_MGR_PERIOD_OFF;
+                paused = true;
+            }
+        }
+    }
+    else
+    {
+        hdr->consecutive_errors = 0;
+    }
     JOB_UNLOCK;
+
+    if ( paused )
+    {
+        ESP_LOGW( TAG, "job %d paused after %u consecutive I2C errors",
+                  handle, (unsigned)TILDAGON_I2C_MGR_MAX_CONSECUTIVE_ERRORS );
+    }
 }
 
 /* Runs every step of a generic job in order. On success (every step
@@ -156,7 +190,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                         &local_cache[offset], step->b );
                 if ( err != ESP_OK )
                 {
-                    i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
+                    i2c_mgr_finish_attempt( handle, &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
                 offset += step->b;
@@ -168,7 +202,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                          &local_cache[offset], step->b );
                 if ( err != ESP_OK )
                 {
-                    i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
+                    i2c_mgr_finish_attempt( handle, &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
                 offset += step->b;
@@ -180,7 +214,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                          step->data, step->b );
                 if ( err != ESP_OK )
                 {
-                    i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
+                    i2c_mgr_finish_attempt( handle, &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
                 break;
@@ -191,7 +225,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                                                           step->data, step->b );
                 if ( err != ESP_OK )
                 {
-                    i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
+                    i2c_mgr_finish_attempt( handle, &slot->hdr, TILDAGON_I2C_MGR_STATUS_I2C_ERROR );
                     return;
                 }
                 break;
@@ -201,7 +235,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
                 uint8_t val = local_cache[step->a];
                 if ( (val & step->b) == step->data[0] )
                 {
-                    i2c_mgr_finish_attempt( &slot->hdr, TILDAGON_I2C_MGR_STATUS_CHECK_ABORTED );
+                    i2c_mgr_finish_attempt( handle, &slot->hdr, TILDAGON_I2C_MGR_STATUS_CHECK_ABORTED );
                     return;
                 }
                 break;
@@ -216,6 +250,7 @@ static void i2c_mgr_run_step_job( int handle, i2c_mgr_step_slot_t *slot )
     step_job->sequence++;
     slot->hdr.flags |= JOB_FLAG_VALID;
     i2c_mgr_set_status( &slot->hdr, TILDAGON_I2C_MGR_STATUS_SUCCESS );
+    slot->hdr.consecutive_errors = 0;
     tildagon_i2c_mgr_notify_fn_t fn = notify_fn[step_idx];
     JOB_UNLOCK;
 
@@ -233,7 +268,7 @@ static inline void i2c_mgr_run_job( int handle )
         i2c_mgr_set_status( &callback_jobs[handle].hdr, TILDAGON_I2C_MGR_STATUS_PENDING );
         JOB_UNLOCK;
         callback_jobs[handle].callback();
-        i2c_mgr_finish_attempt( &callback_jobs[handle].hdr, TILDAGON_I2C_MGR_STATUS_SUCCESS );
+        i2c_mgr_finish_attempt( handle, &callback_jobs[handle].hdr, TILDAGON_I2C_MGR_STATUS_SUCCESS );
     }
     else
     {
@@ -369,6 +404,7 @@ static int i2c_mgr_register_callback( tildagon_i2c_mgr_job_fn_t callback, uint16
             callback_jobs[i].callback = callback;
             callback_jobs[i].hdr.period_ms = period_ms;
             callback_jobs[i].hdr.next_due_us = (uint32_t)esp_timer_get_time();
+            callback_jobs[i].hdr.consecutive_errors = 0;
             callback_jobs[i].hdr.flags = JOB_FLAG_IN_USE |
                             (high_priority ? JOB_FLAG_HIGH_PRIORITY : 0);
             handle = i;
@@ -463,6 +499,7 @@ int tildagon_i2c_mgr_register_steps( uint8_t port, uint8_t i2c_addr,
             step_job->sequence = 0;
             step_jobs[i].hdr.period_ms = period_ms;
             step_jobs[i].hdr.next_due_us = (uint32_t)esp_timer_get_time();
+            step_jobs[i].hdr.consecutive_errors = 0;
             step_jobs[i].hdr.flags = JOB_FLAG_IN_USE |
                             (high_priority ? JOB_FLAG_HIGH_PRIORITY : 0);
             i2c_mgr_set_status( &step_jobs[i].hdr, TILDAGON_I2C_MGR_STATUS_IDLE );
@@ -515,6 +552,11 @@ bool tildagon_i2c_mgr_set_period( int handle, uint16_t period_ms, bool force )
         if ( (force || period_ms < hdr->period_ms) &&
              period_ms != hdr->period_ms )
         {
+            if ( hdr->period_ms == TILDAGON_I2C_MGR_PERIOD_OFF &&
+                 period_ms != TILDAGON_I2C_MGR_PERIOD_OFF )
+            {
+                hdr->consecutive_errors = 0;
+            }
             hdr->period_ms = period_ms;
             hdr->next_due_us = (uint32_t)esp_timer_get_time();
             changed = true;
