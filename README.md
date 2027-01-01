@@ -55,7 +55,8 @@ where /dev/ttyACM0 is the device's endpoint. This value is correct on Linux.
 `BOARD_VARIANT=USBJTAG` builds a variant with the ESP32-S3's built-in
 USB-Serial-JTAG bridge still connected, so OpenOCD and GDB work over the
 USB-C cable. See [DEBUG.md](DEBUG.md) for building, flashing and
-debugging with it.
+debugging with it. CI builds it too; download the `firmware-usbjtag-debug`
+artifact from a workflow run.
 
 ### macOS
 

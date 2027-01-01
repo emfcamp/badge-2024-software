@@ -41,7 +41,7 @@ set(
 )
 message("TILDAGON_GIT_VERSION=${TILDAGON_GIT_VERSION}")
 message("Location=${FIRMWARE_ROOT}")
-configure_file("${CMAKE_CURRENT_LIST_DIR}/sdkconfig.project_ver.in" "${CMAKE_CURRENT_LIST_DIR}/../../build-tildagon/sdkconfig.project_ver")
+configure_file("${CMAKE_CURRENT_LIST_DIR}/sdkconfig.project_ver.in" "${CMAKE_BINARY_DIR}/sdkconfig.project_ver")
 
 # Config settings
 set(SDKCONFIG_DEFAULTS
@@ -50,7 +50,7 @@ set(SDKCONFIG_DEFAULTS
     boards/sdkconfig.240mhz
     boards/sdkconfig.spiram_sx
     boards/tildagon/sdkconfig.board
-    build-tildagon/sdkconfig.project_ver
+    ${CMAKE_BINARY_DIR}/sdkconfig.project_ver
 )
 
 # Start-up tasks

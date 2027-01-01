@@ -48,7 +48,10 @@ void tildagon_startup(void)
  */
 void tildagon_enter_bootloader(void)
 {
+#if MICROPY_HW_ENABLE_USBDEV
+    // not needed (or available) in the USBJTAG variant
     usb_usj_mode();
+#endif
 
     USB_SERIAL_JTAG.conf0.pad_pull_override = 1;
     USB_SERIAL_JTAG.conf0.dp_pullup = 0;
