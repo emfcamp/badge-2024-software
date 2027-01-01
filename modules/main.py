@@ -13,8 +13,9 @@ from system.power.handler import PowerEventHandler
 from system.power.app import PowerManager
 from system.ntpsync.app import NTPSync
 from settings import get
-
+from egpio import ePin
 from frontboards.utils import detect_frontboard
+from tildagonos import tildagonos
 import frontboard2026
 
 fb = detect_frontboard()
@@ -34,20 +35,25 @@ else:
     scheduler.start_app(TwentyTwentyFour())
     print("entering 2024")
 
-# Start expansion interface
-scheduler.start_app(HexpansionManagerApp())
+# don't run in safe mode
+if ePin((2, 6)).value():
+    # Start expansion interface
+    scheduler.start_app(HexpansionManagerApp())
 
-# Start the spinning-tilde boop animation
-if get("enable_boot_animation", default=True):
-    from system.boopscreen.app import BoopSpinner
+    # Start the spinning-tilde boop animation
+    if get("enable_boot_animation", default=True):
+        from system.boopscreen.app import BoopSpinner
 
-    scheduler.start_app(BoopSpinner(), always_on_top=True)
+        scheduler.start_app(BoopSpinner(), always_on_top=True)
 
-# Start led pattern displayer app
-scheduler.start_app(PatternDisplay())
+    # Start led pattern displayer app
+    scheduler.start_app(PatternDisplay())
 
-# Start back led manager
-scheduler.start_app(BackLEDManager())
+    # Start back led manager
+    scheduler.start_app(BackLEDManager())
+
+    # tell tildagonos that we're not in safe mode
+    tildagonos.set_safe_mode(False)
 
 # Start root app
 scheduler.start_app(Launcher(), foreground=True)
