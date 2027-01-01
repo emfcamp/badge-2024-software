@@ -8,6 +8,9 @@ Then, copy the merged firmware to this directory:
 
     cp ../micropython/ports/esp32/merged-firmware.bin ./
 
+If you've also built the `BOARD_VARIANT=USBJTAG` debug build, the script also
+produces `merged-firmware-usbjtag.bin`; copy that too for the debug option.
+
 Now, serve this as HTTP:
 
     python3 -m http.server 8080

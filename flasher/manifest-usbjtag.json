@@ -1,0 +1,14 @@
+{
+    "name": "Tildagon (USB-JTAG debug)",
+    "version": "Latest",
+    "new_install_prompt_erase": true,
+    "builds": [
+      {
+        "improv": false,
+        "chipFamily": "ESP32-S3",
+        "parts": [
+          { "path": "merged-firmware-usbjtag.bin", "offset": 0 }
+        ]
+      }
+    ]
+  }

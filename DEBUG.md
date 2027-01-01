@@ -28,7 +28,8 @@ added:
     docker run -it --rm --device /dev/ttyACM0:/dev/ttyUSB0 --env "TARGET=esp32s3" -v "$(pwd)"/:/firmware -u $UID -e HOME=/tmp ghcr.io/emfcamp/esp_idf:v5.5.1 deploy BOARD_VARIANT=USBJTAG
 
 Output goes to `micropython/ports/esp32/build-tildagon-USBJTAG/`. CI also
-builds it, as the `firmware-usbjtag-debug` artifact.
+builds it, as the `firmware-usbjtag-debug` artifact, and released versions
+can be installed from the [web flasher](https://emfcamp.github.io/badge-2024-software/).
 
 ### Differences from stock
 
