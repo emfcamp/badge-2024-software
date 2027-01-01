@@ -50,6 +50,20 @@ Alternatively, to flash a badge:
 
 where /dev/ttyACM0 is the device's endpoint. This value is correct on Linux.
 
+To enter bootloader with mpremote, the following can be used
+    
+    mpremote exec --no-follow "from tildagonos import tildagonos;tildagonos.enter_bootloader()"
+    
+esptool v5+ can also be used with the --after=watchdog-reset flag to reboot the badge after flashing. If combining these two commands a short delay is needed to allow the usb to enumerate before trying to flash.
+
+bash
+
+    mpremote exec --no-follow "from tildagonos import tildagonos;tildagonos.enter_bootloader()" && sleep 1 && esptool.py --chip=esp32s3 --after=watchdog-reset write-flash 0x00000000 bootloader.bin 0x8000 partition-table.bin 0xd000 ota_data_initial.bin 0x10000 micropython.bin
+
+cmd
+
+    mpremote exec --no-follow "from tildagonos import tildagonos;tildagonos.enter_bootloader()" && timeout /t 1 /nobreak >NUL && esptool --chip=esp32s3 --after=watchdog-reset write-flash 0x00000000 bootloader.bin 0x8000 partition-table.bin 0xd000 ota_data_initial.bin 0x10000 micropython.bin
+
 ### macOS
 
 > [!IMPORTANT]  
