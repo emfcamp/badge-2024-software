@@ -27,7 +27,7 @@ from .events import (
     AppDirRemovedNotificationEvent,
 )
 from .utils import APP_DIR, list_user_apps
-from egpio import ePin
+from tildagonos import tildagonos
 
 
 def path_isdir(path):
@@ -259,7 +259,7 @@ class Launcher(App):
 
     async def background_task(self):
         # oneshot at startup, not a loop like most apps backgroud_tasks
-        if ePin((2, 6)).value():
+        if not tildagonos.get_safe_mode():
             try:
                 with open("/autoexec.bat", "r") as f:
                     lines = f.readlines()

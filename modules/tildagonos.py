@@ -25,6 +25,7 @@ led_colours = [
 class _tildagonos:
     def __init__(self):
         self.leds = neopixel.ComposedNeoPixel(neopixel.NeoPixel(Pin(21), 19))
+        self.safe_mode = True
 
     def init_gpio(self):
         print(
@@ -89,6 +90,12 @@ class _tildagonos:
         ctx.rgb(0.96, 0.49, 0).move_to(0, -11).text("In Booploader")
         display.end_frame(ctx)
         bootloader()
+
+    def set_safe_mode(self, mode):
+        self.safe_mode = mode
+
+    def get_safe_mode(self):
+        return self.safe_mode
 
 
 tildagonos = _tildagonos()

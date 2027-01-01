@@ -15,6 +15,7 @@ from system.ntpsync.app import NTPSync
 from settings import get
 from egpio import ePin
 from frontboards.utils import detect_frontboard
+from tildagonos import tildagonos
 import frontboard2026
 
 fb = detect_frontboard()
@@ -50,6 +51,9 @@ if ePin((2, 6)).value():
 
     # Start back led manager
     scheduler.start_app(BackLEDManager())
+
+    # tell tildagonos that we're not in safe mode
+    tildagonos.set_safe_mode(False)
 
 # Start root app
 scheduler.start_app(Launcher(), foreground=True)
