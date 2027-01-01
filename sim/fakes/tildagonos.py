@@ -76,4 +76,10 @@ class _tildagonos:
     def sel_i2c_bus(self, bus=None):
         pass
 
+    def set_safe_mode(self, mode):
+        pass
+
+    def get_safe_mode(self):
+        return False
+
 tildagonos = _tildagonos()
