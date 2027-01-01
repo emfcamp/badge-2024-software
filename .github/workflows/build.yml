@@ -28,6 +28,9 @@ jobs:
       - name: Build firmware
         run: |
           docker run -q --rm --env "TARGET=esp32s3" -v "$(pwd)"/:/firmware ghcr.io/emfcamp/esp_idf:v5.5.1
+      - name: Build USB-JTAG debug firmware
+        run: |
+          docker run -q --rm --env "TARGET=esp32s3" -v "$(pwd)"/:/firmware ghcr.io/emfcamp/esp_idf:v5.5.1 BOARD_VARIANT=USBJTAG
       - name: Set up Emscripten
         uses: emscripten-core/setup-emsdk@v16
         with:
@@ -73,6 +76,17 @@ jobs:
             micropython/ports/esp32/build-tildagon/tildagon.txt
             micropython/ports/webassembly/build-tildagon/micropython.mjs
             micropython/ports/webassembly/build-tildagon/micropython.wasm
+      - name: Archive USB-JTAG debug firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-usbjtag-debug
+          path: |
+            micropython/ports/esp32/build-tildagon-USBJTAG/micropython.bin
+            micropython/ports/esp32/build-tildagon-USBJTAG/micropython.elf
+            micropython/ports/esp32/build-tildagon-USBJTAG/bootloader/bootloader.bin
+            micropython/ports/esp32/build-tildagon-USBJTAG/bootloader/bootloader.elf
+            micropython/ports/esp32/build-tildagon-USBJTAG/partition_table/partition-table.bin
+            micropython/ports/esp32/build-tildagon-USBJTAG/ota_data_initial.bin
       - name: Create latest release for tags
         uses: "marvinpinto/action-automatic-releases@latest"
         if: ${{startsWith(github.event.ref, 'refs/tags/v') && !contains(github.event.ref, '-') }}
@@ -117,6 +131,7 @@ jobs:
       - name: Move merged image
         run: |
           cp micropython/ports/esp32/merged-firmware.bin $GITHUB_WORKSPACE/flasher/
+          cp micropython/ports/esp32/merged-firmware-usbjtag.bin $GITHUB_WORKSPACE/flasher/
         if: ${{startsWith(github.event.ref, 'refs/tags/v') && !contains(github.event.ref, '-') }}
       - name: Deploy to GitHub Pages
         id: deployment
